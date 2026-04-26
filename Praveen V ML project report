@@ -1,0 +1,120 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, r2_score
+
+# ----------------------------------------
+# STEP 1: CREATE SAMPLE DATASET
+# ----------------------------------------
+np.random.seed(42)
+
+n = 200
+
+data = pd.DataFrame({
+    "distance_km": np.random.uniform(2, 20, n),
+    "traffic_level": np.random.randint(1, 10, n),   # 1 = low, 10 = heavy
+    "weather": np.random.randint(0, 2, n),          # 0 = clear, 1 = bad
+    "hour": np.random.randint(0, 24, n)
+})
+
+# Simulate delay (target)
+data["delay_min"] = (
+    data["distance_km"] * 2 +
+    data["traffic_level"] * 3 +
+    data["weather"] * 5 +
+    np.where((data["hour"] >= 8) & (data["hour"] <= 10), 10, 0) +   # morning peak
+    np.where((data["hour"] >= 17) & (data["hour"] <= 20), 12, 0) +  # evening peak
+    np.random.normal(0, 3, n)
+)
+
+print(data.head())
+
+# ----------------------------------------
+# STEP 2: FEATURES & TARGET
+# ----------------------------------------
+X = data[["distance_km", "traffic_level", "weather", "hour"]]
+y = data["delay_min"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# ----------------------------------------
+# STEP 3: LINEAR REGRESSION
+# ----------------------------------------
+lr = LinearRegression()
+lr.fit(X_train, y_train)
+
+lr_pred = lr.predict(X_test)
+
+# ----------------------------------------
+# STEP 4: RANDOM FOREST
+# ----------------------------------------
+rf = RandomForestRegressor(n_estimators=100, random_state=42)
+rf.fit(X_train, y_train)
+
+rf_pred = rf.predict(X_test)
+
+# ----------------------------------------
+# STEP 5: EVALUATION (RELIABILITY)
+# ----------------------------------------
+print("\n--- Model Performance ---")
+
+print("\nLinear Regression:")
+print("MAE:", mean_absolute_error(y_test, lr_pred))
+print("R2 Score:", r2_score(y_test, lr_pred))
+
+print("\nRandom Forest:")
+print("MAE:", mean_absolute_error(y_test, rf_pred))
+print("R2 Score:", r2_score(y_test, rf_pred))
+
+# ----------------------------------------
+# STEP 6: PEAK HOUR ANALYSIS
+# ----------------------------------------
+data["is_peak"] = data["hour"].apply(
+    lambda x: 1 if (8 <= x <= 10 or 17 <= x <= 20) else 0
+)
+
+peak_delay = data.groupby("is_peak")["delay_min"].mean()
+
+print("\n--- Peak Hour Analysis ---")
+print("Non-Peak Avg Delay:", peak_delay[0])
+print("Peak Hour Avg Delay:", peak_delay[1])
+
+# ----------------------------------------
+# STEP 7: VISUALIZATION
+# ----------------------------------------
+
+# Actual vs Predicted
+plt.figure()
+plt.scatter(y_test, rf_pred)
+plt.xlabel("Actual Delay")
+plt.ylabel("Predicted Delay")
+plt.title("Random Forest Prediction")
+plt.show()
+
+# Peak vs Non-peak comparison
+plt.figure()
+peak_delay.plot(kind='bar')
+plt.title("Delay Comparison (Peak vs Non-Peak)")
+plt.xticks([0, 1], ["Non-Peak", "Peak"], rotation=0)
+plt.ylabel("Average Delay (min)")
+plt.show()
+
+# ----------------------------------------
+# STEP 8: SAMPLE PREDICTION
+# ----------------------------------------
+sample = pd.DataFrame({
+    "distance_km": [10],
+    "traffic_level": [7],
+    "weather": [1],
+    "hour": [18]
+})
+
+prediction = rf.predict(sample)
+
+print("\n🚀 Predicted Bus Delay:", int(prediction[0]), "minutes")
